@@ -259,6 +259,7 @@ Actions > IHC Ranking to Supabase > Run workflow
 snapshot_date: スナップショットが存在する確認対象日
 reset_daily_top20: true
 algorithm_version: v2
+force_rerun: true # 既存の確定済みランキングを意図的に再計算する場合だけ
 ```
 
 Workflowが成功したら、Supabase SQL Editorで確認する。

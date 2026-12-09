@@ -5,6 +5,7 @@ from zoneinfo import ZoneInfo
 
 import requests
 from supabase import Client, create_client
+from ihc_daily_guard import daily_state, is_complete, snapshot_is_ready
 
 
 GITHUB_API_VERSION = "2022-11-28"
@@ -231,8 +232,9 @@ def main() -> None:
     print(f"artist_snapshots count for {target_date}: {snapshot_count}")
     print(f"daily_rankings count for {target_date}: {ranking_count}")
 
-    snapshot_missing = snapshot_count == 0
-    ranking_missing = ranking_count == 0
+    state = daily_state(supabase, target_date)
+    snapshot_missing = not snapshot_is_ready(supabase, state)
+    ranking_missing = not is_complete(state)
 
     if not snapshot_missing and not ranking_missing:
         print("Integrity check passed. No backfill required.")
@@ -282,6 +284,8 @@ def main() -> None:
             token=github_token,
             repo=repo,
         )
+        if not is_complete(daily_state(supabase, target_date)):
+            raise RuntimeError(f"Backfill did not complete all daily tables for {target_date}")
         print("Snapshot and ranking backfill completed.")
         return
 
@@ -300,6 +304,8 @@ def main() -> None:
             token=github_token,
             repo=repo,
         )
+        if not is_complete(daily_state(supabase, target_date)):
+            raise RuntimeError(f"Backfill did not complete all daily tables for {target_date}")
         print("Ranking was missing and has been backfilled.")
 
 

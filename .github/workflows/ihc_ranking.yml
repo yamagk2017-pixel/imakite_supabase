@@ -1,12 +1,17 @@
 name: IHC Ranking to Supabase
 
-on:
+"on":
   workflow_dispatch:
     inputs:
       snapshot_date:
-        description: 'Override snapshot date (YYYY-MM-DD)'
-        required: false
+        description: 'Date to rank or recover (YYYY-MM-DD)'
+        required: true
         type: string
+      force_rerun:
+        description: 'Explicitly recalculate already completed rankings for this date'
+        required: false
+        default: false
+        type: boolean
       reset_daily_top20:
         description: 'Reset daily_top20 rows for snapshot_date before save'
         required: false
@@ -24,10 +29,51 @@ on:
     workflows: ["IHC Snapshot to Supabase"]
     types:
       - completed
+    branches: [main]
+
+permissions:
+  contents: read
+  actions: read
 
 jobs:
-  run:
+  plan:
     if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
+    runs-on: ubuntu-latest
+    outputs:
+      snapshot_date: ${{ steps.target.outputs.snapshot_date }}
+      force_rerun: ${{ steps.target.outputs.force_rerun }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+      - name: Read the exact target of the completed snapshot run
+        if: ${{ github.event_name == 'workflow_run' }}
+        uses: actions/download-artifact@v5
+        with:
+          name: ihc-daily-target-${{ github.event.workflow_run.id }}
+          path: artifacts/ihc-daily-target
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          run-id: ${{ github.event.workflow_run.id }}
+      - name: Pin the ranking target
+        id: target
+        env:
+          SNAPSHOT_DATE: ${{ inputs.snapshot_date }}
+          FORCE_RERUN: ${{ inputs.force_rerun || 'false' }}
+          SOURCE_RUN_ID: ${{ github.event.workflow_run.id }}
+        shell: bash
+        run: |
+          args=()
+          if [[ -n "$SOURCE_RUN_ID" ]]; then
+            args+=(--manifest artifacts/ihc-daily-target/target.json --source-run-id "$SOURCE_RUN_ID")
+          fi
+          python scripts/ihc_daily_guard.py plan "${args[@]}"
+  run:
+    needs: plan
+    concurrency:
+      group: ihc-daily-${{ needs.plan.outputs.snapshot_date }}
+      cancel-in-progress: false
+      queue: max
     runs-on: ubuntu-latest
     env:
       TZ: Asia/Tokyo
@@ -45,11 +91,12 @@ jobs:
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           SPOTIFY_CLIENT_ID: ${{ secrets.SPOTIFY_CLIENT_ID }}
           SPOTIFY_CLIENT_SECRET: ${{ secrets.SPOTIFY_CLIENT_SECRET }}
-          SNAPSHOT_DATE: ${{ inputs.snapshot_date }}
+          SNAPSHOT_DATE: ${{ needs.plan.outputs.snapshot_date }}
+          FORCE_RERUN: ${{ needs.plan.outputs.force_rerun }}
           RESET_DAILY_TOP20: ${{ inputs.reset_daily_top20 }}
           GROUP_NAMES_CHUNK_SIZE: "50"
           IHC_RANKING_ALGORITHM_VERSION: ${{ inputs.algorithm_version || vars.IHC_RANKING_ALGORITHM_VERSION || 'v2' }}
           CONVERSION_WINDOW_DAYS: "28"
           CONVERSION_DECAY_RATE: "0.9"
           CONVERSION_BONUS_PER_REPEAT: "5"
-        run: python scripts/ihc_ranking_job.py
+        run: python scripts/ihc_daily_guard.py ranking

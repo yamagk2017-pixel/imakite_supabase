@@ -282,11 +282,16 @@ def upsert_snapshots(
 
     df_snapshot = df_snapshot.dropna(subset=["group_id"])
 
+    # A recollection replaces the observation, including its saved timestamp.
+    # Otherwise pre-22:30 rows from an old delayed run retain their morning
+    # created_at through upsert and cannot be distinguished from fresh data.
+    observed_at = datetime.now(ZoneInfo("Asia/Tokyo")).isoformat()
     records = []
     for _, row in df_snapshot.iterrows():
         records.append(
             {
                 "snapshot_date": snapshot_date,
+                "created_at": observed_at,
                 "group_id": row["group_id"],
                 "spotify_id": row["spotify_id"],
                 "name": row["name"] if isinstance(row["name"], str) else "N/A",

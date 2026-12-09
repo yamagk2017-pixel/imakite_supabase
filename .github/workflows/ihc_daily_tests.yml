@@ -1,0 +1,32 @@
+name: IHC Daily Guard Tests
+
+"on":
+  pull_request:
+    paths:
+      - 'scripts/ihc_daily*.py'
+      - 'scripts/ihc_snapshot_job.py'
+      - 'scripts/ihc_ranking_job.py'
+      - 'tests/test_ihc_daily_guard.py'
+      - '.github/workflows/ihc_*.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/ihc_daily*.py'
+      - 'scripts/ihc_snapshot_job.py'
+      - 'scripts/ihc_ranking_job.py'
+      - 'tests/test_ihc_daily_guard.py'
+      - '.github/workflows/ihc_*.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+      - name: Check delayed and normal nightly slots
+        run: python -m unittest discover -s tests -p 'test_ihc_daily_guard.py' -v

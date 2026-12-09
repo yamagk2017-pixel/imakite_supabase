@@ -627,11 +627,15 @@ def main() -> None:
         ]
     ]
 
+    # Refresh this saved timestamp on replacement so recovery can verify that
+    # every derived table was rebuilt after the current source observation.
+    saved_at = datetime.now(ZoneInfo("Asia/Tokyo")).isoformat()
     records = []
     for _, row in ranking_points.iterrows():
         records.append(
             {
                 "snapshot_date": snapshot_date,
+                "created_at": saved_at,
                 "group_id": row["group_id"],
                 "rank": to_int(row["rank"]),
                 "prev_rank": to_int(row.get("prev_rank")),
@@ -752,6 +756,7 @@ def main() -> None:
 
     stats_record = {
         "snapshot_date": snapshot_date,
+        "created_at": saved_at,
         "avg_score": to_float(avg_score_today),
         "count_pop_zero": to_int(count_pop_zero_today),
         "count_tpsr_zero": to_int(count_tpsr_zero_today),
@@ -809,6 +814,7 @@ def main() -> None:
         cumulative_records.append(
             {
                 "snapshot_date": snapshot_date,
+                "created_at": saved_at,
                 "group_id": row["group_id"],
                 "rank": int(row["rank"]),
                 "artist_name": row["name"],
@@ -858,6 +864,7 @@ def main() -> None:
         top20_records.append(
             {
                 "snapshot_date": snapshot_date,
+                "created_at": saved_at,
                 "group_id": row["group_id"],
                 "rank": int(row["rank"]),
                 "artist_name": row["name"],
