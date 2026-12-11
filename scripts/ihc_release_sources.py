@@ -11,6 +11,19 @@ from collections import defaultdict
 from pathlib import Path
 from ihc_release_core import qualifying_video
 
+SANITY_NEWS_QUERY = '''*[_type in ["newsArticle","eventAnnouncement","radioAnnouncement"]
+    && defined(publishedAt) && dateTime(publishedAt)<=dateTime(now())]{
+    _id,publishedAt,relatedGroups[]{imdGroupId},representativePerformers[]{group{imdGroupId}}
+}'''
+
+
+def news_group_ids(article):
+    groups = list(article.get('relatedGroups') or [])
+    groups.extend(p.get('group') or {} for p in article.get('representativePerformers') or [])
+    return sorted({g['imdGroupId'] for g in groups
+                   if isinstance(g.get('imdGroupId'), str) and g['imdGroupId'].strip()})
+
+
 class APIError(RuntimeError):
     pass
 
@@ -206,11 +219,15 @@ class Sources:
         dataset=require_env('SANITY_DATASET')
         if not project.isalnum() or not all(c.isalnum() or c in '_-' for c in dataset):
             raise APIError('Invalid Sanity project or dataset')
-        query='*[_type in ["newsArticle","eventAnnouncement","radioAnnouncement"] && defined(publishedAt) && dateTime(publishedAt)<=dateTime(now()) && count(relatedGroups[defined(imdGroupId)])>0]{_id,publishedAt,"group_ids":relatedGroups[defined(imdGroupId)].imdGroupId}'
-        url=f'https://{project}.api.sanity.io/v2026-02-24/data/query/{dataset}?'+urllib.parse.urlencode({'perspective':'published','query':query})
-        self.news=http.json('sanity','GET',url).get('result')
-        if not isinstance(self.news,list):
+        url=f'https://{project}.api.sanity.io/v2026-02-24/data/query/{dataset}?'+urllib.parse.urlencode({'perspective':'published','query':SANITY_NEWS_QUERY})
+        articles=http.json('sanity','GET',url).get('result')
+        if not isinstance(articles,list):
             raise APIError('Sanity source did not return a complete result')
+        self.news=[]
+        for article in articles:
+            group_ids=news_group_ids(article)
+            if group_ids:
+                self.news.append({'_id':article['_id'],'publishedAt':article['publishedAt'],'group_ids':group_ids})
 
     def youtube(self, path, params):
         params=dict(params,key=require_env('YOUTUBE_API_KEY'))
